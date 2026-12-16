@@ -66,11 +66,11 @@
       <section class="english-hero" aria-labelledby="page-title">
         <div class="hero-copy">
           <div class="hero-kicker"><span>✦</span> Free daily language practice for families</div>
-          <h1 id="page-title">Build stronger English skills by <span class="accent-word">finishing the fix</span></h1>
-          <p class="hero-lede">Focused practice for Grades 3–6 with sentence editing, vocabulary, short reading, custom spelling lists and a correction-first loop that turns mistakes into learning.</p>
+          <h1 id="page-title">Ready for your <span class="accent-word">English quest?</span></h1>
+          <p class="hero-lede">Read, spell and fix sentences. Choose your grade and practise a little every day.</p>
           <div class="hero-actions">
-            <a class="hero-primary" href="#practice-setup">Start today's practice <span>→</span></a>
-            <button class="hero-secondary" id="quickStartBtn" type="button">Try a Daily Mix</button>
+            <a class="hero-primary" href="#practice-setup">Choose your grade &amp; start <span>→</span></a>
+            <button class="hero-secondary" id="quickStartBtn" type="button">Quick Daily Mix</button>
           </div>
           <div class="hero-trust" aria-label="Key features"><span>✓ No student account</span><span>✓ 5–15 minute sessions</span><span>✓ Earn Chore Quest points</span></div>
         </div>
@@ -87,14 +87,14 @@
 
       <section class="card setup-card" id="practice-setup">
         <div class="card-inner">
-          <div class="section-heading"><div><span class="section-kicker">Practice setup</span><h2>Build today's English quest</h2></div><p>Pick one skill or mix them. Practice stays short, printable and easy to repeat.</p></div>
+          <div class="section-heading"><div><span class="section-kicker">Practice setup</span><h2>Choose your practice</h2></div><p>Choose your grade and activity, then press Start.</p></div>
           <div class="family-connect hidden" id="mathHandoff" role="note"></div>
           <div class="family-connect" id="familyConnect" role="note"><strong>Using Chore Quest too?</strong> <span id="familyConnectText">Set up your family in Chore Quest first, then connect the children's names there. English works on its own if you just want to practise.</span> <a href="https://chores.bellstuff.net/">Open Chore Quest →</a></div>
           <div class="settings-grid">
             <label class="field"><span>Grade</span><select id="gradeSelect"><option value="3">Grade 3</option><option value="4" selected>Grade 4</option><option value="5">Grade 5</option><option value="6">Grade 6</option></select></label>
             <label class="field"><span>Practice type</span><select id="modeSelect"><option value="mixed">Daily Mix</option><option value="editing">Fix the Sentence</option><option value="vocabulary">Word Power</option><option value="reading">Reading Sprint</option><option value="spelling">Spelling Studio</option></select></label>
             <label class="field"><span>Session length</span><select id="countSelect"><option value="5">Quick 5</option><option value="8" selected>Daily 8</option><option value="12">Focused 12</option></select></label>
-            <label class="field"><span>Earn Chore Quest points for</span><select id="childSelect"><option value="0">Child 1</option><option value="1">Child 2</option><option value="2">Child 3</option><option value="3">Child 4</option></select></label>
+            <label class="field"><span>Who's practising?</span><select id="childSelect"><option value="0">Child 1</option><option value="1">Child 2</option><option value="2">Child 3</option><option value="3">Child 4</option></select></label>
           </div>
           <p id="readingNote" class="hidden" style="margin:10px 0;color:#56617d">Reading Sprint uses one short passage and three different questions. Start another sprint for a new passage.</p>
           <div id="spellingSetup" class="spelling-setup hidden">
@@ -102,7 +102,7 @@
             <p><strong>Privacy note:</strong> Custom words stay in this browser. Bell's uses your device's built-in voice when available.</p>
           </div>
           <div class="action-row">
-            <button class="btn-primary" id="startBtn" type="button">▶ Start Practice</button>
+            <button class="btn-primary" id="startBtn" type="button">▶ Start my quest</button>
             <div class="secondary-actions"><button class="btn-outline" id="resetBtn" type="button">Reset</button><button class="btn-outline" id="listenBtn" type="button" disabled>🔊 Listen</button><button class="btn-check" id="checkBtn" type="button" disabled>✓ Check Answers</button></div>
           </div>
           <div class="status-bar" aria-live="polite">
@@ -117,7 +117,7 @@
       <section class="card practice-card" id="practice-area" aria-labelledby="sheetTitle">
         <div class="card-inner">
           <div class="sheet-header"><div><span class="section-kicker">Practice page</span><h2 id="sheetTitle">Ready for today's quest?</h2></div><span class="meta-pill" id="sheetMeta">Grade 4 · Daily Mix</span></div>
-          <div class="empty-state" id="emptyState"><div class="empty-icon">✎</div><h3>Short practice. Useful feedback.</h3><p>Start a page above. Wrong answers stay open until they are corrected.</p></div>
+          <div class="empty-state" id="emptyState"><div class="empty-icon">✎</div><h3>Your quest starts here</h3><p>Choose Start my quest above. You can fix any mistakes and try again.</p></div>
           <div id="passageArea" class="passage-card hidden"></div>
           <div id="questions" class="questions"></div>
           <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
