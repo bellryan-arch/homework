@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Make 10 | BellStuff</title><style>
+*{box-sizing:border-box}body{margin:0;padding:clamp(1rem,4vw,3rem);background:#f4f7ff;color:#17223b;font:1.125rem system-ui,sans-serif}main{max-width:42rem;margin:auto}h1{font-size:clamp(2.25rem,8vw,4rem);margin:.25em 0}#frame{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.35rem;max-width:31rem;margin:1rem 0}#frame span{aspect-ratio:1;display:grid;place-items:center;border:2px solid #667490;border-radius:.6rem;font-size:clamp(1.1rem,5vw,2.2rem);background:white;color:#667490}#frame .start{background:#154393;color:white;border-color:#154393}#frame .added{background:#15624a;color:white;border-color:#15624a}.controls{display:flex;gap:.6rem;flex-wrap:wrap}button{font:inherit;font-weight:bold;min-height:48px;padding:.55rem .9rem;border:2px solid #154393;border-radius:.5rem;background:white;color:#12356f}#add{background:#154393;color:#fff}button:focus-visible{outline:3px solid #cb3b00;outline-offset:3px}button[aria-disabled=true]{background:#e5e9f1!important;color:#4b5568!important;border-color:#7c899f}#status{min-height:3em;font-weight:bold}
+</style><main><p>BellStuff · Math games</p><h1>Make 10</h1><p id="question"></p><p>Tap or click <strong>Add gem</strong>. With a keyboard, use Tab to move and Space or Enter to choose.</p><div id="frame" role="img" aria-label="Ten-frame"></div><p id="status" role="status" aria-atomic="true"></p><div class="controls"><button id="add" type="button">Add gem</button><button id="undo" type="button">Undo</button><button id="next" type="button">Next puzzle</button></div><noscript>This game needs JavaScript to work.</noscript></main><script>let initial=2, added=0, round=0;
+const starts=[2,7,4,9,1,6,3,8,5], target=10;
+const total=()=>initial+added;
+function add(){if(total()<target)added++;draw()}
+function undo(){if(added>0)added--;draw()}
+function next(){if(total()!==target)return;round=(round+1)%starts.length;initial=starts[round];added=0;draw();document.getElementById('add').focus()}
+const el=(id)=>document.getElementById(id);
+function draw(){
+ const t=total();
+ el('question').textContent=initial+' gems are on the board. How many more make 10?';
+ el('frame').setAttribute('aria-label',initial+' starting gems, '+added+' gems added, '+(10-t)+' empty spaces');
+ Array.from(el('frame').children).forEach((tile,i)=>{tile.className=i<initial?'start':i<t?'added':'';tile.textContent=i<t?'◆':'·'});
+ el('status').textContent=t===10?'You made 10! '+initial+' plus '+added+' equals 10.':t+' of 10 gems. '+(10-t)+' empty spaces.';
+ // aria-disabled preserves focus when the last gem fills the board.
+ for(const [id,disabled] of [['add',t===10],['undo',added===0],['next',t!==10]])el(id).setAttribute('aria-disabled',String(disabled));
+}
+for(let i=0;i<10;i++){const tile=document.createElement('span');tile.setAttribute('aria-hidden','true');el('frame').appendChild(tile)}
+el('add').addEventListener('click',add);el('undo').addEventListener('click',undo);el('next').addEventListener('click',next);draw();</script></html>
