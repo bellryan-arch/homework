@@ -680,7 +680,7 @@ function addScratchpad(card, q, number){
   const problem=document.createElement("div");problem.className="scratch-problem";
   problem.textContent=`Question ${number}: ${q.text}`;
   const instruction=document.createElement("p");instruction.className="scratch-instruction";
-  instruction.textContent="Draw with a finger or stylus. Write the final answer in the box above.";
+  instruction.textContent="Draw with your mouse, finger or stylus. Tap Done to enter your answer.";
   const toolbar=document.createElement("div");toolbar.className="scratch-toolbar";
   const pen=document.createElement("button");pen.type="button";pen.textContent="✎ Pen";
   const eraser=document.createElement("button");eraser.type="button";eraser.textContent="◻ Eraser";
@@ -697,7 +697,8 @@ function addScratchpad(card, q, number){
   eraser.addEventListener("click",()=>{tool="eraser";updateTools();});
   undo.addEventListener("click",()=>{work.actions.pop();redraw();updateTools();});
   clear.addEventListener("click",()=>{work.actions.push({clear:true});redraw();updateTools();});
-  toolbar.append(pen,eraser,undo,clear);
+  const done=document.createElement("button");done.type="button";done.textContent="✓ Done";
+  toolbar.append(pen,eraser,undo,clear,done);
   const canvas=document.createElement("canvas");canvas.className="scratch-canvas";
   canvas.setAttribute("aria-label",`Drawing area for question ${number}`);
   const notes=document.createElement("textarea");notes.className="scratch-notes";notes.rows=2;
@@ -707,14 +708,26 @@ function addScratchpad(card, q, number){
   notes.addEventListener("input",()=>{work.notes=notes.value;});
   const helper=document.createElement("p");helper.className="scratch-helper";
   helper.textContent="Scratch work stays while this page is open. Starting a new page or reloading clears it.";
-  body.append(problem,instruction,toolbar,canvas,notes,helper);
-  details.append(summary,body);card.append(details);
+  const dialog=document.createElement("dialog");
+  dialog.setAttribute("aria-label",`Work out question ${number}`);
+  Object.assign(dialog.style,{position:"fixed",inset:"0",margin:"0",width:"100%",height:"100%",maxWidth:"none",maxHeight:"none",boxSizing:"border-box",border:"0",padding:"12px",background:"#f8fbff",overflow:"auto"});
+  const board=document.createElement("div");
+  Object.assign(board.style,{position:"relative",isolation:"isolate",background:"#fff",border:"1px solid #d9e5f6",borderRadius:"12px",overflow:"hidden"});
+  Object.assign(problem.style,{position:"absolute",inset:"12px",display:"grid",placeItems:"center",fontSize:"clamp(24px,6vw,64px)",opacity:".22",pointerEvents:"none",textAlign:"center",background:"transparent",border:"0",margin:"0",overflowWrap:"anywhere"});
+  Object.assign(canvas.style,{position:"relative",display:"block",width:"100%",height:"clamp(240px,55dvh,800px)",background:"transparent",touchAction:"none",border:"0",borderRadius:"0"});
+  board.append(problem,canvas);
+  body.append(instruction,toolbar,board,notes,helper);
+  dialog.append(body);details.append(summary,dialog);card.append(details);
+  summary.addEventListener("click",event=>{event.preventDefault();details.open=true;if(!dialog.open)dialog.showModal();resize();});
+  done.addEventListener("click",()=>dialog.close());
+  dialog.addEventListener("close",()=>{details.open=false;summary.focus();});
 
   function resize(){
-    if(!details.open)return;
+    if(!dialog.open)return;
     const width=Math.round(canvas.getBoundingClientRect().width);
     if(width<1)return;
-    const height=280;
+    const height=Math.round(canvas.getBoundingClientRect().height);
+    if(height<1)return;
     const ratio=Math.min(window.devicePixelRatio||1,2);
     if(canvas.width!==Math.round(width*ratio)||canvas.height!==Math.round(height*ratio)){
       canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
@@ -749,17 +762,18 @@ function addScratchpad(card, q, number){
   }
   let active=null;
   canvas.addEventListener("pointerdown",event=>{
-    if(event.button!==0)return;
+    if(event.button!==0||!event.isPrimary||active)return;
     event.preventDefault();canvas.setPointerCapture(event.pointerId);
     active={tool,points:[point(event)]};work.actions.push(active);redraw();updateTools();
   });
   canvas.addEventListener("pointermove",event=>{
-    if(!active)return;
+    if(!active||!event.isPrimary)return;
     event.preventDefault();active.points.push(point(event));redraw();
   });
-  function endStroke(){active=null;}
+  function endStroke(event){if(event.isPrimary)active=null;}
   canvas.addEventListener("pointerup",endStroke);
   canvas.addEventListener("pointercancel",endStroke);
+  canvas.addEventListener("lostpointercapture",endStroke);
   canvas.addEventListener("contextmenu",event=>event.preventDefault());
   details.addEventListener("toggle",resize);
   const observer=new ResizeObserver(resize);observer.observe(body);scratchObservers.push(observer);
