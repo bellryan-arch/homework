@@ -758,7 +758,8 @@ function addScratchpad(card, q, number, questionButton, answerInput){
     const ctx=canvas.getContext("2d");
     const width=canvas.width,height=canvas.height;
     ctx.clearRect(0,0,width,height);
-    const lastClear=work.actions.findLastIndex(action=>action.clear);
+    let lastClear=work.actions.length-1;
+    while(lastClear>=0&&!work.actions[lastClear].clear)lastClear--;
     for(const action of work.actions.slice(lastClear+1)){
       if(action.clear||!action.points.length)continue;
       ctx.globalCompositeOperation=action.tool==="eraser"?"destination-out":"source-over";
@@ -781,6 +782,12 @@ function addScratchpad(card, q, number, questionButton, answerInput){
     return {x:clamp((event.clientX-rect.left)/rect.width,0,1),y:clamp((event.clientY-rect.top)/rect.height,0,1)};
   }
   let active=null;
+  let redrawPending=false;
+  function scheduleRedraw(){
+    if(redrawPending)return;
+    redrawPending=true;
+    requestAnimationFrame(()=>{redrawPending=false;if(dialog.open)redraw();});
+  }
   canvas.addEventListener("pointerdown",event=>{
     if(event.button!==0||!event.isPrimary||active)return;
     event.preventDefault();canvas.setPointerCapture(event.pointerId);
@@ -788,7 +795,10 @@ function addScratchpad(card, q, number, questionButton, answerInput){
   });
   canvas.addEventListener("pointermove",event=>{
     if(!active||active.pointerId!==event.pointerId)return;
-    event.preventDefault();active.points.push(point(event));redraw();
+    event.preventDefault();
+    const samples=typeof event.getCoalescedEvents==="function"?event.getCoalescedEvents():[];
+    for(const sample of samples.length?samples:[event])active.points.push(point(sample));
+    scheduleRedraw();
   });
   function endStroke(event){if(active?.pointerId===event.pointerId)active=null;}
   canvas.addEventListener("pointerup",endStroke);
