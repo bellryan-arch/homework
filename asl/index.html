@@ -26,7 +26,7 @@ function rebuildChoices(){
  const host=$('choices');host.replaceChildren();currentLessons().forEach((l,i)=>{const b=document.createElement('button');b.className='choice';b.textContent=mode==='single'?l.id:String(i+1);b.title=l.label||l.hint;b.onclick=()=>{index=i;lesson()};host.append(b)})
 }
 function lesson(){const l=currentLessons()[index];$('letter').textContent=mode==='single'?l.id:l.id;$('hint').textContent=l.hint;$('score').textContent='—';$('fill').style.width='0%';$('feedback').textContent=mode==='single'?'Show the shape in front of the camera.':'Show both hands in front of the camera.';hold=0;document.querySelectorAll('.choice').forEach((b,i)=>b.classList.toggle('active',i===index));$('modeHint').textContent=mode==='single'?'One-hand beginner shapes':l.label+' · two-hand coordination warm-up (not a complete ASL sign)';$('progress').textContent=won.size+' / '+currentLessons().length+' challenges matched';}
-function setMode(next){if(mode===next)return;mode=next;index=0;hold=0;won=new Set();$('singleMode').classList.toggle('active',mode==='single');$('dualMode').classList.toggle('active',mode==='dual');rebuildChoices();lesson();
+function setMode(next){if(mode===next)return;mode=next;index=0;hold=0;won=new Set();$('singleMode').classList.toggle('active',mode==='single');$('dualMode').classList.toggle('active',mode==='dual');rebuildChoices();lesson();}
 
 // Daily lessons are tied to the existing, tested static-handshape matcher.
 // Do not use these approximate scores to validate full vocabulary signs.
@@ -71,7 +71,6 @@ $('tryDaily').onclick=()=>{
  if(!stream)start();
 };
 dailyRender();
-}
 rebuildChoices();lesson();
 function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 function bendScore(p,tip,pip,mcp){let a=distance(p[tip],p[mcp]),b=distance(p[pip],p[mcp]);return a/(b||0.001)}
