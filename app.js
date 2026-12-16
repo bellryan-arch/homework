@@ -592,8 +592,11 @@ function renderQuestions(){
     const left=document.createElement("div");
     left.className="left";
 
-    const expr=document.createElement("div");
+    const expr=document.createElement("button");
+    expr.type="button";
     expr.className="expr";
+    expr.setAttribute("aria-haspopup","dialog");
+    Object.assign(expr.style,{display:"block",textAlign:"left",minHeight:"44px",padding:"4px 8px",maxWidth:"100%",overflowWrap:"anywhere",cursor:"pointer",font:"inherit",fontWeight:"700"});
     expr.textContent = `${i+1}. ${q.text}`;
 
     const hint=document.createElement("div");
@@ -621,7 +624,7 @@ function renderQuestions(){
     card.appendChild(left);
     card.appendChild(input);
     if (iosTouch) addAnswerPad(card,input,i+1);
-    addScratchpad(card, q, i+1);
+    addScratchpad(card, q, i+1, expr, input);
     if (page.mode === "practice" && Number(page.level) <= 2) {
       const subtraction = /^(\d+)\s*[-−]\s*(\d+)\s*=/.exec(q.text);
       if (subtraction) {
@@ -668,7 +671,7 @@ function addAnswerPad(card,input,number){
   });
 }
 
-function addScratchpad(card, q, number){
+function addScratchpad(card, q, number, questionButton, answerInput){
   // Scratch work belongs to the current worksheet question. It never changes
   // the checked answer or the browser's saved progress record.
   const work=q.scratch||(q.scratch={actions:[],notes:""});
@@ -718,9 +721,26 @@ function addScratchpad(card, q, number){
   board.append(problem,canvas);
   body.append(instruction,toolbar,board,notes,helper);
   dialog.append(body);details.append(summary,dialog);card.append(details);
-  summary.addEventListener("click",event=>{event.preventDefault();details.open=true;if(!dialog.open)dialog.showModal();resize();});
-  done.addEventListener("click",()=>dialog.close());
-  dialog.addEventListener("close",()=>{details.open=false;summary.focus();});
+  let opener=summary;
+  function openDrawing(event){
+    event.preventDefault();
+    if(dialog.open)return;
+    opener=event.currentTarget;
+    details.open=true;
+    dialog.showModal();
+    resize();
+  }
+  summary.addEventListener("click",openDrawing);
+  questionButton.addEventListener("click",openDrawing);
+  done.addEventListener("click",()=>dialog.close("answer"));
+  dialog.addEventListener("close",()=>{
+    details.open=false;
+    if(dialog.returnValue==="answer"&&!answerInput.disabled){
+      answerInput.focus();
+      if(answerInput.readOnly)answerInput.click();
+    } else opener.focus();
+    dialog.returnValue="";
+  });
 
   function resize(){
     if(!dialog.open)return;
@@ -764,13 +784,13 @@ function addScratchpad(card, q, number){
   canvas.addEventListener("pointerdown",event=>{
     if(event.button!==0||!event.isPrimary||active)return;
     event.preventDefault();canvas.setPointerCapture(event.pointerId);
-    active={tool,points:[point(event)]};work.actions.push(active);redraw();updateTools();
+    active={tool,pointerId:event.pointerId,points:[point(event)]};work.actions.push(active);redraw();updateTools();
   });
   canvas.addEventListener("pointermove",event=>{
-    if(!active||!event.isPrimary)return;
+    if(!active||active.pointerId!==event.pointerId)return;
     event.preventDefault();active.points.push(point(event));redraw();
   });
-  function endStroke(event){if(event.isPrimary)active=null;}
+  function endStroke(event){if(active?.pointerId===event.pointerId)active=null;}
   canvas.addEventListener("pointerup",endStroke);
   canvas.addEventListener("pointercancel",endStroke);
   canvas.addEventListener("lostpointercapture",endStroke);
