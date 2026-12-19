@@ -713,7 +713,7 @@ function addScratchpad(card, q, number, questionButton, answerInput){
   helper.textContent="Scratch work stays while this page is open. Starting a new page or reloading clears it.";
   const dialog=document.createElement("dialog");
   dialog.setAttribute("aria-label",`Work out question ${number}`);
-  Object.assign(dialog.style,{position:"fixed",inset:"0",margin:"0",width:"100%",height:"100%",maxWidth:"none",maxHeight:"none",boxSizing:"border-box",border:"0",padding:"12px",background:"#f8fbff",overflow:"auto"});
+  Object.assign(dialog.style,{position:"fixed",inset:"0",margin:"0",width:"100%",height:"100%",maxWidth:"none",maxHeight:"none",boxSizing:"border-box",border:"0",padding:"12px",background:"rgba(248,251,255,.90)",backdropFilter:"blur(5px)",overflow:"auto"});
   const board=document.createElement("div");
   Object.assign(board.style,{position:"relative",isolation:"isolate",background:"#fff",border:"1px solid #d9e5f6",borderRadius:"12px",overflow:"hidden"});
   Object.assign(problem.style,{position:"absolute",inset:"12px",display:"grid",placeItems:"center",fontSize:"clamp(24px,6vw,64px)",opacity:".22",pointerEvents:"none",textAlign:"center",background:"transparent",border:"0",margin:"0",overflowWrap:"anywhere"});
