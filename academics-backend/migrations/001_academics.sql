@@ -212,6 +212,8 @@ begin
       or jsonb_typeof(r->'attempts')<>'number' or (r->>'attempts') !~ '^[0-9]{1,3}$'
       or (r->>'attempts')::integer>100 or jsonb_typeof(r->'first_correct')<>'boolean'
       or jsonb_typeof(r->'correct')<>'boolean' then return false; end if;
+    if (r->>'first_correct'='true' and r->>'correct'<>'true')
+       or (r->>'correct'='true' and (r->>'attempts')::integer<1) then return false; end if;
   end loop;
   if (select count(*) from jsonb_array_elements(s->'responses')) <>
      (select count(distinct value->>'question_id') from jsonb_array_elements(s->'responses')) then return false; end if;
@@ -268,11 +270,15 @@ $$;
 -- Imports are history only, immutable, idempotent on exact payload, never overwrite.
 create function public.acad_import_completed(p_assignment_id uuid, p_session_id uuid, p_state jsonb)
 returns public.acad_sessions language plpgsql security definer set search_path = '' as $$
-declare cid uuid; row_value public.acad_sessions;
+declare cid uuid; assigned_count smallint; row_value public.acad_sessions;
 begin
-  select child_id into cid from public.acad_assignments where id=p_assignment_id for share;
+  select child_id,question_count into cid,assigned_count from public.acad_assignments where id=p_assignment_id for share;
   if not found or not academics_private.owns_child(cid) or p_session_id is null
     or not academics_private.valid_state(p_state) then raise exception 'import denied or invalid' using errcode='42501'; end if;
+  if jsonb_array_length(p_state->'responses')<>assigned_count
+    or (p_state->>'index')::integer>assigned_count
+    or exists(select 1 from jsonb_array_elements(p_state->'responses') r where r->>'correct'<>'true')
+    then raise exception 'incomplete import' using errcode='22023'; end if;
   insert into public.acad_sessions(assignment_id,client_session_id,state,completed,completed_at,imported)
     values(p_assignment_id,p_session_id,p_state,true,now(),true)
     on conflict do nothing returning * into row_value;
