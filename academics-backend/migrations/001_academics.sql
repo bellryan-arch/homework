@@ -259,6 +259,20 @@ begin
   if row_value.revision<>p_expected_revision or row_value.completed or row_value.imported then
     raise exception 'session revision conflict' using errcode='40001';
   end if;
+  -- The client controls practice answers (not a trusted assessment), but can never
+  -- rewrite session identity, erase already-attempted questions or regress counters.
+  if row_value.state->>'engine' <> p_state->>'engine'
+    or row_value.state->>'seed' <> p_state->>'seed'
+    or exists (
+      select 1 from jsonb_array_elements(row_value.state->'responses') old_r
+      where (old_r->>'attempts')::integer>0 and not exists (
+        select 1 from jsonb_array_elements(p_state->'responses') new_r
+        where new_r->>'question_id'=old_r->>'question_id'
+          and (new_r->>'attempts')::integer >= (old_r->>'attempts')::integer
+          and new_r->>'first_correct'=old_r->>'first_correct'
+          and (old_r->>'correct'='false' or new_r->>'correct'='true')
+      )
+    ) then raise exception 'session identity or attempt history conflict' using errcode='22023'; end if;
   update public.acad_sessions set revision=revision+1,state=p_state,completed=p_completed,updated_at=now(),
       completed_at=case when p_completed then now() end
     where assignment_id=p_assignment_id and client_session_id=p_session_id returning * into row_value;
