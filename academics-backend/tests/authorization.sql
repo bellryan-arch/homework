@@ -35,9 +35,9 @@ begin
   perform set_config('request.jwt.claim.sub',uid,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',uid,'role','authenticated','is_anonymous',is_anon)::text,true);
 end $$;
-create function pg_temp.state(v text default '6',correct boolean default true) returns jsonb language sql immutable as $$
+create function pg_temp.state(v text default '6',correct boolean default true,attempts integer default 1,first_correct boolean default null) returns jsonb language sql immutable as $
 select jsonb_build_object('engine','math.v1','seed','synthetic-01','index',1,'responses',
-  jsonb_build_array(jsonb_build_object('question_id','q1','answer',v,'attempts',1,'first_correct',correct,'correct',correct)));
+  jsonb_build_array(jsonb_build_object('question_id','q1','answer',v,'attempts',attempts,'first_correct',coalesce(first_correct,correct),'correct',correct)));
 $$;
 
 -- Parent A owns only their family, both siblings' assignments, never family B.
@@ -73,8 +73,13 @@ select pg_temp.must((public.acad_save_session('40000000-0000-4000-8000-000000000
 select pg_temp.must((public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',0,pg_temp.state('5',false),false)).revision=1,'lost response retry not duplicated');
 select pg_temp.err($q$select public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',0,pg_temp.state(),true)$q$,'40001','stale divergent write denied');
 select pg_temp.err($q$select public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',1,pg_temp.state('5',false),true)$q$,'22023','incomplete correction cannot complete');
-select pg_temp.must((public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',1,pg_temp.state(),true)).revision=2,'child completes session');
-select pg_temp.must((public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',1,pg_temp.state(),true)).revision=2,'completion exact retry idempotent');
+select pg_temp.err($q$select public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',1,pg_temp.state('5',false)||'{"seed":"changed"}',false)$q$,'22023','seed cannot change');
+select pg_temp.err($q$select public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',1,pg_temp.state('5',false)||'{"engine":"other.v1"}',false)$q$,'22023','engine cannot change');
+select pg_temp.err($q$select public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',1,pg_temp.state('5',false,0,false),false)$q$,'22023','attempt counter cannot regress');
+select pg_temp.err($q$select public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',1,pg_temp.state()||'{"responses":[]}',false)$q$,'22023','cannot erase attempted response');
+select pg_temp.err($q$select public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',1,pg_temp.state('6',true,2,true),true)$q$,'22023','cannot rewrite first-attempt result');
+select pg_temp.must((public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',1,pg_temp.state('6',true,2,false),true)).revision=2,'child completes session');
+select pg_temp.must((public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',1,pg_temp.state('6',true,2,false),true)).revision=2,'completion exact retry idempotent');
 select pg_temp.err($q$select public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',2,pg_temp.state('7'),true)$q$,'40001','completed session immutable');
 
 -- Second anonymous device cannot use already-consumed token.
