@@ -88,9 +88,15 @@ select pg_temp.must((select count(*)=0 from public.acad_sessions),'B cannot read
 select pg_temp.err($q$select public.acad_import_completed('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000002',pg_temp.state())$q$,'42501','B cannot import into A');
 select pg_temp.identity('10000000-0000-4000-8000-000000000001',false);
 select pg_temp.must((select count(*)=1 from public.acad_sessions),'A sees child completion');
+select pg_temp.err($q$select public.acad_import_completed('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000005',pg_temp.state('5',false))$q$,'22023','incomplete history cannot import as complete');
 select pg_temp.must((public.acad_import_completed('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000002',pg_temp.state())).imported,'A explicitly imports');
 select pg_temp.must((public.acad_import_completed('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000002',pg_temp.state())).revision=1,'same import idempotent');
 select pg_temp.err($q$select public.acad_import_completed('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000002',pg_temp.state('9'))$q$,'40001','different payload cannot replace prior import');
+update public.acad_assignments set active=false where id='40000000-0000-4000-8000-000000000001';
+select pg_temp.identity('10000000-0000-4000-8000-000000000003',true);
+select pg_temp.err($q$select public.acad_save_session('40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000006',0,pg_temp.state(),true)$q$,'42501','disabled assignment rejects new saves');
+select pg_temp.identity('10000000-0000-4000-8000-000000000001',false);
+update public.acad_assignments set active=true where id='40000000-0000-4000-8000-000000000001';
 delete from public.acad_devices where account_id='10000000-0000-4000-8000-000000000003';
 select pg_temp.identity('10000000-0000-4000-8000-000000000003',true);
 select pg_temp.must((select count(*)=0 from public.acad_sessions),'revocation stops reads without fresh JWT');
