@@ -65,6 +65,31 @@ function run(ios){
  run('sessionExpired=true; lockSession()');assertEq(dlg(card1).open,false);assertEq(get('focusStart').disabled,true);
  summary(card1).click();assertEq(dlg(card1).open,false);
  assertEq(store.size,0);
+ // All practice questions, including formerly excluded cases, have both aids.
+ run('sessionExpired=false; pauseActive=false; page={mode:"practice",level:"1",questions:[{id:"add",text:"4 + 3 =",skill:"addsub"},{id:"sub",text:"8 - 3 =",skill:"addsub"},{id:"zero",text:"0 - 0 =",skill:"addsub"},{id:"large",text:"45 + 39 =",skill:"addsub"},{id:"word",text:"Word: Mia has 5 stickers. She gets 2 more.",skill:"addsub"},{id:"wordsub",text:"Word: A box has 12 crayons. Another has 4.",skill:"addsub"},{id:"fallback",text:"250 + 400 =",skill:"addsub"},{id:"fraction",text:"Simplify: 2/4 =",skill:"fractions"}]}; renderQuestions()');
+ const cards=get('questions').children;
+ for(const card of cards){assertEq(card.querySelectorAll('.counter-toggle').length,2);assertEq(card.querySelectorAll('.counter-dot').length,0);}
+ assertEq(run('page.questions.map(q=>counterSpec(q).kind).join(",")'),'add,subtract,subtract,add,add,subtract,free,free');
+ // Guided addition, syncing worksheet and fullscreen, and reset.
+ const add=cards[0];
+ button(add,'● Use counters').click();
+ let dots=add.querySelectorAll('.counter-dot');assertEq(dots.length,7);assertEq(dots.filter(x=>x.classList.contains('counter-filled')).length,4);
+ dots[4].click();assertEq(run('page.questions[0].counterWork.size'),1);
+ summary(add).click();button(dlg(add),'Counters').click();
+ let fullscreen=dlg(add).querySelectorAll('.counter-dot');assertEq(fullscreen.filter(x=>x.classList.contains('counter-filled')).length,5);
+ fullscreen[5].click();assertEq(dots.filter(x=>x.classList.contains('counter-filled')).length,6);
+ button(dlg(add),'Reset counters').click();assertEq(run('page.questions[0].counterWork.size'),0);
+ button(dlg(add),'Close counters').click();assertEq(dlg(add).querySelector('.counter-overlay').classList.contains('hidden'),true);
+ button(dlg(add),'Next →').click();
+ const sub=cards[1];button(dlg(sub),'Counters').click();dots=dlg(sub).querySelectorAll('.counter-dot');
+ assertEq(dots.length,8);dots[0].click();dots[1].click();dots[2].click();dots[3].click();
+ assertEq(run('page.questions[1].counterWork.size'),3);dots[0].click();assertEq(run('page.questions[1].counterWork.size'),2);
+ button(dlg(sub),'Next →').click();button(dlg(cards[2]),'Counters').click();assertEq(dlg(cards[2]).querySelectorAll('.counter-dot').length,0);
+ button(dlg(cards[2]),'Back to worksheet').click();
+ button(cards[3],'● Use counters').click();assertEq(cards[3].querySelectorAll('.counter-dot').length,84);
+ button(cards[6],'● Use counters').click();dots=cards[6].querySelectorAll('.counter-dot');assertEq(dots.length,30);dots[0].click();dots[0].click();assertEq(run('page.questions[6].counterWork.size'),0);
+ run('page.mode="test";renderQuestions()');assertEq(get('questions').querySelectorAll('.counter-toggle').length,0);
+ assertEq(store.size,0);
  console.log(ios?'iPad keypad simulated: PASS':'Desktop input simulated: PASS');
 }
 run(false);run(true);console.log(checks+' assertions passed; native canvas pixels checked; DOM and pointer events simulated, not a browser test.');
