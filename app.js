@@ -629,14 +629,14 @@ function renderQuestions(){
     card.appendChild(left);
     card.appendChild(input);
     if (iosTouch) addAnswerPad(card,input,i+1);
-    addScratchpad(card, q, i+1, expr, input);
-    if (page.mode === "practice" && Number(page.level) <= 2) {
-      const subtraction = /^(\d+)\s*[-−]\s*(\d+)\s*=/.exec(q.text);
-      if (subtraction) {
-        const start = Number(subtraction[1]);
-        const take = Number(subtraction[2]);
-        if (start <= 30 && take > 0 && take <= start) addCounterGame(card, q, start, take);
-      }
+    // Every practice question has a counting aid. Guided arithmetic uses
+    // the operands; all other questions get a neutral, reusable counter board.
+    const counterModel=page.mode==="practice"?makeCounterModel(q):null;
+    addScratchpad(card, q, i+1, expr, input, counterModel);
+    if(counterModel){
+      card.classList.add("has-counter-game");
+      const aid=makeCounterAid(counterModel,q.text,false);
+      card.append(aid.toggle,aid.panel);
     }
     questionsEl.appendChild(card);
   }
@@ -676,7 +676,7 @@ function addAnswerPad(card,input,number){
   });
 }
 
-function addScratchpad(card, q, number, questionButton, answerInput){
+function addScratchpad(card, q, number, questionButton, answerInput, counterModel){
   // Scratch work belongs to the current worksheet question. It never changes
   // the checked answer or the browser's saved progress record.
   const work=q.scratch||(q.scratch={actions:[],notes:""});
@@ -725,6 +725,8 @@ function addScratchpad(card, q, number, questionButton, answerInput){
   header.append(title,done);
   const board=document.createElement("div");board.className="scratch-board";
   board.append(problem,canvas);
+  const counterAid=counterModel?makeCounterAid(counterModel,q.text,true):null;
+  if(counterAid){toolbar.append(counterAid.toggle);board.append(counterAid.panel);}
   const footer=document.createElement("footer");footer.className="scratch-footer";
   const previous=document.createElement("button");previous.type="button";previous.className="scratch-nav";previous.textContent="← Previous";previous.disabled=number===1;
   const answerWrap=document.createElement("label");answerWrap.className="scratch-answer";
@@ -785,6 +787,7 @@ function addScratchpad(card, q, number, questionButton, answerInput){
     if(dialog.open)return;
     active=null;
     details.open=false;
+    counterAid?.close();
     notesPanel.classList.add("hidden");
     notesToggle.setAttribute("aria-expanded","false");
     footer.querySelector(".answer-pad")?.classList.add("hidden");
@@ -860,49 +863,108 @@ function addScratchpad(card, q, number, questionButton, answerInput){
   updateTools();
 }
 
-function addCounterGame(card, q, start, take){
-  card.classList.add("has-counter-game");
-  const toggle=document.createElement("button");
-  toggle.type="button";toggle.className="counter-toggle";toggle.textContent="● Use counters";
-  toggle.setAttribute("aria-expanded", "false");
-  const panel=document.createElement("div");panel.className="counter-game hidden";
+function counterSpec(q){
+  // Match the expressions and the existing early-grade word problem templates.
+  let match=/^(\d+)\s*([+−-])\s*(\d+)\s*=/.exec(q.text);
+  if(match){
+    const start=Number(match[1]), amount=Number(match[3]);
+    const kind=match[2]==="+"?"add":"subtract";
+    if((kind==="add"?start+amount:start)<=100 && amount<=100 &&
+        (kind==="add"||amount<=start))return {kind,start,amount};
+  }
+  match=/^Word: Mia has (\d+) stickers\. She gets (\d+) more\./.exec(q.text);
+  if(match&&Number(match[1])+Number(match[2])<=100)return {kind:"add",start:Number(match[1]),amount:Number(match[2])};
+  match=/^Word: A box has (\d+) crayons\. Another has (\d+)\./.exec(q.text);
+  if(match&&Number(match[1])<=100&&Number(match[2])<=Number(match[1]))return {kind:"subtract",start:Number(match[1]),amount:Number(match[2])};
+  return {kind:"free",start:0,amount:30};
+}
+
+function makeCounterModel(q){
+  return {spec:counterSpec(q),selected:q.counterWork||(q.counterWork=new Set()),views:[]};
+}
+
+function makeCounterAid(model,question,fullscreen){
+  const {spec,selected,views}=model;
+  const {kind,start,amount}=spec;
+  const toggle=document.createElement("button");toggle.type="button";toggle.className="counter-toggle";
+  toggle.setAttribute("aria-expanded","false");
+  toggle.textContent=fullscreen?"Counters":"● Use counters";
+  const panel=document.createElement("div");panel.className="counter-game hidden"+(fullscreen?" counter-overlay":"");
   const prompt=document.createElement("p");prompt.className="counter-prompt";
-  prompt.textContent=`Start with ${start} counters. Tap ${take} to take away. Try the ones first!`;
   const groups=document.createElement("div");groups.className="counter-groups";
   const status=document.createElement("p");status.className="counter-status";status.setAttribute("role","status");
-  const reset=document.createElement("button");reset.type="button";reset.className="counter-reset";reset.textContent="Start counters over";
-  const taken=new Set();
-  const counters=[];
-  for(let offset=0;offset<start;offset+=10){
-    const size=Math.min(10,start-offset);
-    const group=document.createElement("div");group.className="counter-group";
-    const label=document.createElement("span");label.textContent=size===10?"A group of 10":`${size} ones`;
-    const frame=document.createElement("div");frame.className="counter-frame";
-    for(let index=offset;index<offset+size;index++){
-      const dot=document.createElement("button");dot.type="button";dot.className="counter-dot";dot.textContent="●";
-      dot.setAttribute("aria-label",`Take away counter ${index+1}`);
-      dot.addEventListener("click",()=>{
-        if(taken.has(index)||taken.size>=take)return;
-        taken.add(index);dot.classList.add("taken");dot.disabled=true;
-        update();
-      });
-      counters.push(dot);frame.appendChild(dot);
+  const reset=document.createElement("button");reset.type="button";reset.className="counter-reset";reset.textContent="Reset counters";
+  const closeButton=document.createElement("button");closeButton.type="button";closeButton.className="counter-reset";closeButton.textContent="Close counters";
+  const actions=document.createElement("div");actions.className="counter-actions";
+  actions.append(reset,closeButton);
+  let built=false;
+  const dots=[];
+  function refresh(){
+    if(!built)return;
+    for(const {dot,index,base} of dots){
+      const active=selected.has(index);
+      const filled=kind==="subtract"?!active:base||active;
+      dot.classList.toggle("counter-filled",filled);
+      dot.classList.toggle("taken",kind==="subtract"&&active);
+      dot.textContent=kind==="subtract"&&active?"×":filled?"●":"○";
+      dot.setAttribute("aria-pressed",String(filled));
+      dot.disabled=base||sessionExpired||pauseActive;
     }
-    group.append(label,frame);groups.appendChild(group);
+    if(kind==="free")status.textContent=selected.size+" counters showing.";
+    else if(selected.size===amount)status.textContent=kind==="add"?"Count all the shaded counters.":"Count the counters still showing.";
+    else status.textContent=`${selected.size} of ${amount} ${kind==="add"?"added":"taken away"}.`;
+    reset.disabled=selected.size===0;
   }
-  function update(){
-    status.textContent=taken.size===take
-      ? `You took away ${take}. Count the counters still showing, then write your answer above.`
-      : `${taken.size} of ${take} taken away. Keep counting as you go.`;
-    counters.forEach(dot=>{if(!dot.classList.contains("taken"))dot.disabled=taken.size>=take;});
+  views.push(refresh);
+  function update(){views.forEach(view=>view());}
+  function build(){
+    if(built)return;
+    built=true;
+    if(fullscreen){
+      const equation=document.createElement("strong");equation.className="counter-equation";equation.textContent=question;panel.append(equation);
+    }
+    prompt.textContent=kind==="add"?`Start with ${start} counters. Tap ${amount} empty circles to add them.`
+      :kind==="subtract"?`Start with ${start} counters. Tap ${amount} to take away. Tap again to undo.`
+      :"Tap circles to add or remove counters as you work out the problem.";
+    const total=kind==="add"?start+amount:kind==="subtract"?start:amount;
+    for(let offset=0;offset<total;offset+=10){
+      const size=Math.min(10,total-offset);
+      const group=document.createElement("div");group.className="counter-group";
+      const label=document.createElement("span");label.textContent=size===10?"Group of 10":size+" spaces";
+      const frame=document.createElement("div");frame.className="counter-frame";
+      for(let index=offset;index<offset+size;index++){
+        const base=kind==="add"&&index<start;
+        const dot=document.createElement("button");dot.type="button";dot.className="counter-dot";dot.textContent="●";
+        dot.setAttribute("aria-label",base?`Starting counter ${index+1}`:`Toggle counter ${index+1}`);
+        dot.addEventListener("click",()=>{
+          if(base||sessionExpired||pauseActive)return;
+          if(selected.has(index))selected.delete(index);
+          else if(kind==="free"||selected.size<amount)selected.add(index);
+          update();
+        });
+        dots.push({dot,index,base});frame.appendChild(dot);
+      }
+      group.append(label,frame);groups.appendChild(group);
+    }
+    if(total===0){const empty=document.createElement("p");empty.textContent="There are no counters to move.";groups.append(empty);}
+    panel.append(prompt,groups,status,actions);
+    refresh();
   }
-  reset.addEventListener("click",()=>{taken.clear();counters.forEach(dot=>{dot.classList.remove("taken");dot.disabled=false;});update();});
-  toggle.addEventListener("click",()=>{
-    const opening=panel.classList.toggle("hidden")===false;
-    toggle.setAttribute("aria-expanded",String(opening));
-    toggle.textContent=opening?"Hide counters":"● Use counters";
-  });
-  update();panel.append(prompt,groups,status,reset);card.append(toggle,panel);
+  function close(){
+    panel.classList.add("hidden");
+    toggle.setAttribute("aria-expanded","false");
+    toggle.textContent=fullscreen?"Counters":"● Use counters";
+  }
+  function open(){
+    if(sessionExpired||pauseActive)return;
+    build();refresh();
+    panel.classList.remove("hidden");
+    toggle.setAttribute("aria-expanded","true");toggle.textContent="Hide counters";
+  }
+  toggle.addEventListener("click",()=>panel.classList.contains("hidden")?open():close());
+  closeButton.addEventListener("click",()=>{close();toggle.focus();});
+  reset.addEventListener("click",()=>{if(sessionExpired||pauseActive)return;selected.clear();update();});
+  return {toggle,panel,close};
 }
 
 // ---------- Worksheet generation ----------
