@@ -876,3 +876,31 @@ button {
   .scratch-dialog .scratch-answer input { height: 38px; }
 }
 @media print { .focus-start,.scratch-dialog { display: none !important; } }
+
+/* Counting aid: optional, shared between worksheet and full-screen practice. */
+.counter-game .counter-dot {
+  background: #f3f5fa; color: #a7b1c7; border: 1.5px solid #bfc9df;
+  opacity: 1; text-decoration: none; touch-action: manipulation;
+}
+.counter-game .counter-dot.counter-filled {
+  background: #dae6ff; color: #3659b4; border-color: #7898ed;
+}
+.counter-game .counter-dot.taken { background: #fff1f3; color: #bd6271; text-decoration: line-through; }
+.counter-game .counter-dot:disabled { cursor: default; }
+.counter-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.scratch-dialog .counter-toggle { margin:0; }
+.counter-equation { display:block; font-size:clamp(16px,4vw,24px); margin-bottom:10px; color:#24335d; }
+.scratch-dialog .counter-overlay {
+  position:absolute; z-index:3; inset:0; margin:0;
+  overflow-y:auto; overscroll-behavior:contain; border:0; border-radius:inherit;
+  background:#f8fbff; padding:12px; touch-action:pan-y;
+}
+.scratch-dialog .counter-overlay .counter-dot {
+  min-height:44px; min-width:44px; height:44px; width:44px;
+  padding:0; border-radius:50%; font-size:20px; line-height:1;
+}
+.scratch-dialog .counter-overlay .counter-frame { grid-template-columns:repeat(5,44px); }
+.scratch-dialog .counter-overlay .counter-group { min-width:0; }
+.scratch-dialog .counter-overlay .counter-prompt,
+.scratch-dialog .counter-overlay .counter-status { font-size:15px; }
+.scratch-dialog .counter-overlay .counter-actions { position:sticky; bottom:0; background:#f8fbff; padding:8px 0 2px; }
