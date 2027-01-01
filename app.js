@@ -471,6 +471,7 @@ function stopTimer(){
 function startTimer(){
   stopTimer();
   sessionExpired=false;
+  $("focusStart").disabled=false;
   pauseActive=false;
   timer.start=Date.now();
   timerEl.textContent="00:00";
@@ -493,6 +494,8 @@ function startTimer(){
 function elapsedMs(){ return timer.start ? (Date.now()-timer.start) : 0; }
 function lockSession(){
   document.querySelectorAll(".q input").forEach(i=>i.disabled=true);
+  document.querySelector(".scratch-dialog[open]")?.close("expired");
+  $("focusStart").disabled=true;
   checkBtn.disabled=true;
   resetBtn.disabled=true;
   showSolutionsBtn.disabled=true;
@@ -503,6 +506,7 @@ function lockSession(){
 function setPaused(paused){
   pauseActive = paused;
   if (!page) return;
+  $("focusStart").disabled=paused||sessionExpired;
 
   if (paused){
     stopTimer();
@@ -611,6 +615,7 @@ function renderQuestions(){
     input.inputMode="decimal";
     input.placeholder="Answer";
     input.value=q.userAnswer||"";
+    input.disabled=sessionExpired||pauseActive;
     input.addEventListener("input",(e)=>{
       q.userAnswer=e.target.value;
       if (checkedOnce){
@@ -624,14 +629,14 @@ function renderQuestions(){
     card.appendChild(left);
     card.appendChild(input);
     if (iosTouch) addAnswerPad(card,input,i+1);
-    addScratchpad(card, q, i+1, expr, input);
-    if (page.mode === "practice" && Number(page.level) <= 2) {
-      const subtraction = /^(\d+)\s*[-−]\s*(\d+)\s*=/.exec(q.text);
-      if (subtraction) {
-        const start = Number(subtraction[1]);
-        const take = Number(subtraction[2]);
-        if (start <= 30 && take > 0 && take <= start) addCounterGame(card, q, start, take);
-      }
+    // Every practice question has a counting aid. Guided arithmetic uses
+    // the operands; all other questions get a neutral, reusable counter board.
+    const counterModel=page.mode==="practice"?makeCounterModel(q):null;
+    addScratchpad(card, q, i+1, expr, input, counterModel);
+    if(counterModel){
+      card.classList.add("has-counter-game");
+      const aid=makeCounterAid(counterModel,q.text,false);
+      card.append(aid.toggle,aid.panel);
     }
     questionsEl.appendChild(card);
   }
@@ -671,24 +676,26 @@ function addAnswerPad(card,input,number){
   });
 }
 
-function addScratchpad(card, q, number, questionButton, answerInput){
+function addScratchpad(card, q, number, questionButton, answerInput, counterModel){
   // Scratch work belongs to the current worksheet question. It never changes
   // the checked answer or the browser's saved progress record.
   const work=q.scratch||(q.scratch={actions:[],notes:""});
   card.classList.add("has-scratchpad");
   const details=document.createElement("details");details.className="scratchpad";
   const summary=document.createElement("summary");summary.textContent="✎ Work it out";
+  summary.setAttribute("aria-haspopup","dialog");
   summary.setAttribute("aria-label",`Work out question ${number}`);
   const body=document.createElement("div");body.className="scratch-body";
   const problem=document.createElement("div");problem.className="scratch-problem";
-  problem.textContent=`Question ${number}: ${q.text}`;
+  problem.textContent=q.text;
+  if(q.text.length>44)problem.classList.add("scratch-problem-long");
   const instruction=document.createElement("p");instruction.className="scratch-instruction";
-  instruction.textContent="Draw with your mouse, finger or stylus. Tap Done to enter your answer.";
+  instruction.textContent="Write anywhere on the board.";
   const toolbar=document.createElement("div");toolbar.className="scratch-toolbar";
   const pen=document.createElement("button");pen.type="button";pen.textContent="✎ Pen";
   const eraser=document.createElement("button");eraser.type="button";eraser.textContent="◻ Eraser";
   const undo=document.createElement("button");undo.type="button";undo.textContent="↶ Undo";
-  const clear=document.createElement("button");clear.type="button";clear.textContent="Clear drawing";
+  const clear=document.createElement("button");clear.type="button";clear.textContent="Clear";
   let tool="pen";
   function updateTools(){
     pen.setAttribute("aria-pressed",String(tool==="pen"));
@@ -700,45 +707,91 @@ function addScratchpad(card, q, number, questionButton, answerInput){
   eraser.addEventListener("click",()=>{tool="eraser";updateTools();});
   undo.addEventListener("click",()=>{work.actions.pop();redraw();updateTools();});
   clear.addEventListener("click",()=>{work.actions.push({clear:true});redraw();updateTools();});
-  const done=document.createElement("button");done.type="button";done.textContent="✓ Done";
-  toolbar.append(pen,eraser,undo,clear,done);
+  toolbar.append(pen,eraser,undo,clear);
   const canvas=document.createElement("canvas");canvas.className="scratch-canvas";
   canvas.setAttribute("aria-label",`Drawing area for question ${number}`);
   const notes=document.createElement("textarea");notes.className="scratch-notes";notes.rows=2;
-  notes.placeholder="Or type your working steps here";
+  notes.placeholder="Type working steps (kept on this page only)";
   notes.setAttribute("aria-label",`Working notes for question ${number}`);
   notes.value=work.notes;
   notes.addEventListener("input",()=>{work.notes=notes.value;});
-  const helper=document.createElement("p");helper.className="scratch-helper";
-  helper.textContent="Scratch work stays while this page is open. Starting a new page or reloading clears it.";
-  const dialog=document.createElement("dialog");
+  const dialog=document.createElement("dialog");dialog.className="scratch-dialog";
   dialog.setAttribute("aria-label",`Work out question ${number}`);
-  Object.assign(dialog.style,{position:"fixed",inset:"0",margin:"0",width:"100%",height:"100%",maxWidth:"none",maxHeight:"none",boxSizing:"border-box",border:"0",padding:"12px",background:"#f8fbff",overflow:"auto"});
-  const board=document.createElement("div");
-  Object.assign(board.style,{position:"relative",isolation:"isolate",background:"#fff",border:"1px solid #d9e5f6",borderRadius:"12px",overflow:"hidden"});
-  Object.assign(problem.style,{position:"absolute",inset:"12px",display:"grid",placeItems:"center",fontSize:"clamp(24px,6vw,64px)",opacity:".22",pointerEvents:"none",textAlign:"center",background:"transparent",border:"0",margin:"0",overflowWrap:"anywhere"});
-  Object.assign(canvas.style,{position:"relative",display:"block",width:"100%",height:"clamp(240px,55dvh,800px)",background:"transparent",touchAction:"none",border:"0",borderRadius:"0"});
+  const header=document.createElement("header");header.className="scratch-header";
+  const title=document.createElement("div");title.className="scratch-title";
+  const count=document.createElement("strong");count.textContent=`Question ${number} of ${page.questions.length}`;
+  title.append(count,instruction);
+  const done=document.createElement("button");done.type="button";done.className="scratch-exit";done.textContent="Back to worksheet";
+  header.append(title,done);
+  const board=document.createElement("div");board.className="scratch-board";
   board.append(problem,canvas);
-  body.append(instruction,toolbar,board,notes,helper);
+  const counterAid=counterModel?makeCounterAid(counterModel,q.text,true):null;
+  if(counterAid){toolbar.append(counterAid.toggle);board.append(counterAid.panel);}
+  const footer=document.createElement("footer");footer.className="scratch-footer";
+  const previous=document.createElement("button");previous.type="button";previous.className="scratch-nav";previous.textContent="← Previous";previous.disabled=number===1;
+  const answerWrap=document.createElement("label");answerWrap.className="scratch-answer";
+  const answerLabel=document.createElement("span");answerLabel.textContent="Your answer";
+  const inlineAnswer=document.createElement("input");inlineAnswer.type="text";inlineAnswer.inputMode=q.skill==="fractions"?"text":"decimal";
+  inlineAnswer.autocomplete="off";inlineAnswer.placeholder="Answer";inlineAnswer.value=answerInput.value;
+  inlineAnswer.setAttribute("aria-label",`Answer for question ${number}`);
+  answerWrap.append(answerLabel,inlineAnswer);
+  const next=document.createElement("button");next.type="button";next.className="scratch-next";
+  next.textContent=number===page.questions.length?"Review page":"Next →";
+  footer.append(previous,answerWrap,next);
+  const notesToggle=document.createElement("button");notesToggle.type="button";notesToggle.textContent="Notes";
+  notesToggle.setAttribute("aria-expanded","false");
+  toolbar.append(notesToggle);
+  const notesPanel=document.createElement("div");notesPanel.className="scratch-notes-panel hidden";
+  notesPanel.append(notes);
+  notesToggle.addEventListener("click",()=>{
+    const visible=!notesPanel.classList.toggle("hidden");
+    notesToggle.setAttribute("aria-expanded",String(visible));
+    if(visible)notes.focus();
+  });
+  // Keep the worksheet answer as the single source of truth, including grading
+  // and the existing iPad number-pad input events.
+  inlineAnswer.addEventListener("input",()=>{
+    if(answerInput.disabled||sessionExpired||pauseActive){inlineAnswer.value=answerInput.value;return;}
+    answerInput.value=inlineAnswer.value;
+    answerInput.dispatchEvent(new Event("input",{bubbles:true}));
+  });
+  if(iosTouch)addAnswerPad(footer,inlineAnswer,number);
+  body.append(header,toolbar,board,notesPanel,footer);
   dialog.append(body);details.append(summary,dialog);card.append(details);
   let opener=summary;
   function openDrawing(event){
     event.preventDefault();
-    if(dialog.open)return;
+    if(dialog.open||sessionExpired||pauseActive||answerInput.disabled)return;
     opener=event.currentTarget;
+    inlineAnswer.value=answerInput.value;
     details.open=true;
+    dialog.returnValue="";
     dialog.showModal();
     resize();
   }
   summary.addEventListener("click",openDrawing);
   questionButton.addEventListener("click",openDrawing);
-  done.addEventListener("click",()=>dialog.close("answer"));
+  function navigate(offset){
+    if(sessionExpired||pauseActive||answerInput.disabled)return;
+    const target=questionsEl.children[number-1+offset]?.querySelector(".scratchpad summary");
+    dialog.close(target?"navigate":"worksheet");
+    if(target)target.click();
+  }
+  previous.addEventListener("click",()=>navigate(-1));
+  next.addEventListener("click",()=>navigate(1));
+  inlineAnswer.addEventListener("keydown",event=>{
+    if(event.key==="Enter"&&!event.isComposing){event.preventDefault();navigate(1);}
+  });
+  done.addEventListener("click",()=>dialog.close("worksheet"));
   dialog.addEventListener("close",()=>{
+    if(dialog.open)return;
+    active=null;
     details.open=false;
-    if(dialog.returnValue==="answer"&&!answerInput.disabled){
-      answerInput.focus();
-      if(answerInput.readOnly)answerInput.click();
-    } else opener.focus();
+    counterAid?.close();
+    notesPanel.classList.add("hidden");
+    notesToggle.setAttribute("aria-expanded","false");
+    footer.querySelector(".answer-pad")?.classList.add("hidden");
+    if(dialog.returnValue!=="navigate"&&dialog.returnValue!=="expired")opener.focus();
     dialog.returnValue="";
   });
 
@@ -806,53 +859,112 @@ function addScratchpad(card, q, number, questionButton, answerInput){
   canvas.addEventListener("lostpointercapture",endStroke);
   canvas.addEventListener("contextmenu",event=>event.preventDefault());
   details.addEventListener("toggle",resize);
-  const observer=new ResizeObserver(resize);observer.observe(body);scratchObservers.push(observer);
+  const observer=new ResizeObserver(resize);observer.observe(board);scratchObservers.push(observer);
   updateTools();
 }
 
-function addCounterGame(card, q, start, take){
-  card.classList.add("has-counter-game");
-  const toggle=document.createElement("button");
-  toggle.type="button";toggle.className="counter-toggle";toggle.textContent="● Use counters";
-  toggle.setAttribute("aria-expanded", "false");
-  const panel=document.createElement("div");panel.className="counter-game hidden";
+function counterSpec(q){
+  // Match the expressions and the existing early-grade word problem templates.
+  let match=/^(\d+)\s*([+−-])\s*(\d+)\s*=/.exec(q.text);
+  if(match){
+    const start=Number(match[1]), amount=Number(match[3]);
+    const kind=match[2]==="+"?"add":"subtract";
+    if((kind==="add"?start+amount:start)<=100 && amount<=100 &&
+        (kind==="add"||amount<=start))return {kind,start,amount};
+  }
+  match=/^Word: Mia has (\d+) stickers\. She gets (\d+) more\./.exec(q.text);
+  if(match&&Number(match[1])+Number(match[2])<=100)return {kind:"add",start:Number(match[1]),amount:Number(match[2])};
+  match=/^Word: A box has (\d+) crayons\. Another has (\d+)\./.exec(q.text);
+  if(match&&Number(match[1])<=100&&Number(match[2])<=Number(match[1]))return {kind:"subtract",start:Number(match[1]),amount:Number(match[2])};
+  return {kind:"free",start:0,amount:30};
+}
+
+function makeCounterModel(q){
+  return {spec:counterSpec(q),selected:q.counterWork||(q.counterWork=new Set()),views:[]};
+}
+
+function makeCounterAid(model,question,fullscreen){
+  const {spec,selected,views}=model;
+  const {kind,start,amount}=spec;
+  const toggle=document.createElement("button");toggle.type="button";toggle.className="counter-toggle";
+  toggle.setAttribute("aria-expanded","false");
+  toggle.textContent=fullscreen?"Counters":"● Use counters";
+  const panel=document.createElement("div");panel.className="counter-game hidden"+(fullscreen?" counter-overlay":"");
   const prompt=document.createElement("p");prompt.className="counter-prompt";
-  prompt.textContent=`Start with ${start} counters. Tap ${take} to take away. Try the ones first!`;
   const groups=document.createElement("div");groups.className="counter-groups";
   const status=document.createElement("p");status.className="counter-status";status.setAttribute("role","status");
-  const reset=document.createElement("button");reset.type="button";reset.className="counter-reset";reset.textContent="Start counters over";
-  const taken=new Set();
-  const counters=[];
-  for(let offset=0;offset<start;offset+=10){
-    const size=Math.min(10,start-offset);
-    const group=document.createElement("div");group.className="counter-group";
-    const label=document.createElement("span");label.textContent=size===10?"A group of 10":`${size} ones`;
-    const frame=document.createElement("div");frame.className="counter-frame";
-    for(let index=offset;index<offset+size;index++){
-      const dot=document.createElement("button");dot.type="button";dot.className="counter-dot";dot.textContent="●";
-      dot.setAttribute("aria-label",`Take away counter ${index+1}`);
-      dot.addEventListener("click",()=>{
-        if(taken.has(index)||taken.size>=take)return;
-        taken.add(index);dot.classList.add("taken");dot.disabled=true;
-        update();
-      });
-      counters.push(dot);frame.appendChild(dot);
+  const reset=document.createElement("button");reset.type="button";reset.className="counter-reset";reset.textContent="Reset counters";
+  const closeButton=document.createElement("button");closeButton.type="button";closeButton.className="counter-reset";closeButton.textContent="Close counters";
+  const actions=document.createElement("div");actions.className="counter-actions";
+  actions.append(reset,closeButton);
+  let built=false;
+  const dots=[];
+  function refresh(){
+    if(!built)return;
+    for(const {dot,index,base} of dots){
+      const active=selected.has(index);
+      const filled=kind==="subtract"?!active:base||active;
+      dot.classList.toggle("counter-filled",filled);
+      dot.classList.toggle("taken",kind==="subtract"&&active);
+      dot.textContent=kind==="subtract"&&active?"×":filled?"●":"○";
+      dot.setAttribute("aria-pressed",String(filled));
+      dot.disabled=base||sessionExpired||pauseActive;
     }
-    group.append(label,frame);groups.appendChild(group);
+    if(kind==="free")status.textContent=selected.size+" counters showing.";
+    else if(selected.size===amount)status.textContent=kind==="add"?"Count all the shaded counters.":"Count the counters still showing.";
+    else status.textContent=`${selected.size} of ${amount} ${kind==="add"?"added":"taken away"}.`;
+    reset.disabled=selected.size===0;
   }
-  function update(){
-    status.textContent=taken.size===take
-      ? `You took away ${take}. Count the counters still showing, then write your answer above.`
-      : `${taken.size} of ${take} taken away. Keep counting as you go.`;
-    counters.forEach(dot=>{if(!dot.classList.contains("taken"))dot.disabled=taken.size>=take;});
+  views.push(refresh);
+  function update(){views.forEach(view=>view());}
+  function build(){
+    if(built)return;
+    built=true;
+    if(fullscreen){
+      const equation=document.createElement("strong");equation.className="counter-equation";equation.textContent=question;panel.append(equation);
+    }
+    prompt.textContent=kind==="add"?`Start with ${start} counters. Tap ${amount} empty circles to add them.`
+      :kind==="subtract"?`Start with ${start} counters. Tap ${amount} to take away. Tap again to undo.`
+      :"Tap circles to add or remove counters as you work out the problem.";
+    const total=kind==="add"?start+amount:kind==="subtract"?start:amount;
+    for(let offset=0;offset<total;offset+=10){
+      const size=Math.min(10,total-offset);
+      const group=document.createElement("div");group.className="counter-group";
+      const label=document.createElement("span");label.textContent=size===10?"Group of 10":size+" spaces";
+      const frame=document.createElement("div");frame.className="counter-frame";
+      for(let index=offset;index<offset+size;index++){
+        const base=kind==="add"&&index<start;
+        const dot=document.createElement("button");dot.type="button";dot.className="counter-dot";dot.textContent="●";
+        dot.setAttribute("aria-label",base?`Starting counter ${index+1}`:`Toggle counter ${index+1}`);
+        dot.addEventListener("click",()=>{
+          if(base||sessionExpired||pauseActive)return;
+          if(selected.has(index))selected.delete(index);
+          else if(kind==="free"||selected.size<amount)selected.add(index);
+          update();
+        });
+        dots.push({dot,index,base});frame.appendChild(dot);
+      }
+      group.append(label,frame);groups.appendChild(group);
+    }
+    if(total===0){const empty=document.createElement("p");empty.textContent="There are no counters to move.";groups.append(empty);}
+    panel.append(prompt,groups,status,actions);
+    refresh();
   }
-  reset.addEventListener("click",()=>{taken.clear();counters.forEach(dot=>{dot.classList.remove("taken");dot.disabled=false;});update();});
-  toggle.addEventListener("click",()=>{
-    const opening=panel.classList.toggle("hidden")===false;
-    toggle.setAttribute("aria-expanded",String(opening));
-    toggle.textContent=opening?"Hide counters":"● Use counters";
-  });
-  update();panel.append(prompt,groups,status,reset);card.append(toggle,panel);
+  function close(){
+    panel.classList.add("hidden");
+    toggle.setAttribute("aria-expanded","false");
+    toggle.textContent=fullscreen?"Counters":"● Use counters";
+  }
+  function open(){
+    if(sessionExpired||pauseActive)return;
+    build();refresh();
+    panel.classList.remove("hidden");
+    toggle.setAttribute("aria-expanded","true");toggle.textContent="Hide counters";
+  }
+  toggle.addEventListener("click",()=>panel.classList.contains("hidden")?open():close());
+  closeButton.addEventListener("click",()=>{close();toggle.focus();});
+  reset.addEventListener("click",()=>{if(sessionExpired||pauseActive)return;selected.clear();update();});
+  return {toggle,panel,close};
 }
 
 // ---------- Worksheet generation ----------
@@ -868,6 +980,7 @@ function applyModeRules(){
 function newWorksheet(){
   syncFamilyProfiles();
   // re-enable in case locked
+  sessionExpired=false; pauseActive=false;
   checkBtn.disabled=false; resetBtn.disabled=false; pauseBtn.disabled=false;
 
   let level = gradeSelect.value;
@@ -1078,9 +1191,9 @@ function resetInputs(){
   document.querySelectorAll(".q").forEach(el=>el.classList.remove("wrong","correct"));
   document.querySelectorAll(".solutionLine").forEach(el=>el.remove());
   document.querySelectorAll(".q input").forEach(i=>i.disabled=false);
+  startTimer();
   renderQuestions();
   checkBtn.disabled=false; resetBtn.disabled=false; pauseBtn.disabled=false;
-  startTimer();
 }
 
 function showSolutions(){
@@ -1254,6 +1367,10 @@ function init(){
   setSettingsHidden(false);
 
   newBtn.addEventListener("click", newWorksheet);
+  $("focusStart").addEventListener("click",()=>{
+    const first=page?.questions.findIndex(q=>!normalizeAnswer(q.userAnswer))??-1;
+    questionsEl.children[Math.max(0,first)]?.querySelector(".scratchpad summary")?.click();
+  });
   showSettingsBtn.addEventListener("click", ()=>setSettingsHidden(!settingsHidden));
   resetBtn.addEventListener("click", resetInputs);
   pauseBtn.addEventListener("click", togglePause);
@@ -1306,3 +1423,4 @@ function init(){
 }
 
 init();
+
